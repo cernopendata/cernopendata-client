@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # This file is part of cernopendata-client.
 #
-# Copyright (C) 2023, 2025 CERN.
+# Copyright (C) 2023, 2025, 2026 CERN.
 #
 # cernopendata-client is free software; you can redistribute it and/or modify
 # it under the terms of the GPLv3 license; see LICENSE file for more details.
@@ -10,7 +10,7 @@
 
 import json
 import sys
-from collections import Counter
+from collections import defaultdict
 
 from .printer import display_message
 
@@ -34,31 +34,30 @@ def handle_error_message(field):
 
 def filter_matching_output(matching_objects, output_field, output_json):
     # noqa: D301
-    """Filter matching objects based on specified criteria.
+    """Print each object matching every filtered field, in record order.
 
-    :param possible: Dictionary containing matching objects
-    :param output_field: Name of the array containing objects to access
+    :param matching_objects: Matching objects keyed by field name and index
+    :param output_field: Name of the field to print
     :param output_json: JSON containing metadata objects
 
-    :type possible: dict
-    :type field: str
+    :type matching_objects: dict
+    :type output_field: str
     :type output_json: list or dict
 
     :return: None
     """
-    index_frequency = Counter(
-        [int(item.split("_")[1]) for item in matching_objects.keys()]
-    )
+    matches_by_field = defaultdict(set)
+    for key in matching_objects:
+        field, index = key.rsplit("_", 1)
+        matches_by_field[field].add(int(index))
 
-    output_object_index, count = index_frequency.most_common(1)[0]
-    output_object = output_json[output_object_index]
-    if count == 1:
-        for object in matching_objects.values():
-            if output_field in object:
-                display_message(msg=object[output_field])
-            else:
-                display_message(msg=json.dumps(object, indent=4))
-    else:
+    matching_indices = set.intersection(*matches_by_field.values())
+    if not matching_indices:
+        display_message(msg_type="error", msg="No objects match all filters.")
+        sys.exit(1)
+
+    for index in sorted(matching_indices):
+        output_object = output_json[index]
         if output_field in output_object:
             display_message(msg=output_object[output_field])
         else:
