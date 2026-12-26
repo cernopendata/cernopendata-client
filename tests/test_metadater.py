@@ -2,7 +2,7 @@
 #
 # This file is part of cernopendata-client.
 #
-# Copyright (C) 2023, 2025 CERN.
+# Copyright (C) 2023, 2025, 2026 CERN.
 #
 # cernopendata-client is free software; you can redistribute it and/or modify
 # it under the terms of the GPLv3 license; see LICENSE file for more details.
@@ -102,6 +102,47 @@ def test_get_metadata_from_filter_metadata_wrong_two(cli_runner):
     assert (
         "No objects found with url=/docs/cms-getting-started-20" in test_result.output
     )
+
+
+@pytest.mark.local
+def test_filter_metadata_all_matches(capsys):
+    """Print every object matching both fields, once and in record order."""
+    authors = [
+        {"name": "Alice", "affiliation": "CERN", "role": "author"},
+        {"name": "Bob", "affiliation": "CERN", "role": "editor"},
+        {"name": "Carol", "affiliation": "CERN", "role": "author"},
+    ]
+    filter_metadata("name", ["affiliation=CERN", "role=author"], authors)
+    assert capsys.readouterr().out.splitlines() == ["Alice", "Carol"]
+
+
+@pytest.mark.local
+def test_filter_metadata_repeated_field(capsys):
+    """Allow alternative values for the same field."""
+    authors = [{"name": "Alice"}, {"name": "Bob"}]
+    filter_metadata("name", ["name=Bob", "name=Alice"], authors)
+    assert capsys.readouterr().out.splitlines() == ["Alice", "Bob"]
+
+
+@pytest.mark.local
+def test_filter_metadata_disjoint_matches(capsys):
+    """Reject filters that match different objects in the same record."""
+    authors = [
+        {"name": "Alice", "affiliation": "CERN"},
+        {"name": "Bob", "affiliation": "LAL"},
+    ]
+    with pytest.raises(SystemExit) as exc_info:
+        filter_metadata("name", ["affiliation=CERN", "name=Bob"], authors)
+    assert exc_info.value.code == 1
+    assert capsys.readouterr().out == "==> ERROR: No objects match all filters.\n"
+
+
+@pytest.mark.local
+def test_filter_metadata_field_with_underscore(capsys):
+    """Keep underscores in field names when identifying matching objects."""
+    images = [{"name": "image", "image_type": "docker"}]
+    filter_metadata("name", ["image_type=docker"], images)
+    assert capsys.readouterr().out == "image\n"
 
 
 @pytest.mark.local
